@@ -1,6 +1,7 @@
 # 2.2.0
 - 2.2091 port
 - Rewrite and redesign the whole mod
+- Currently does not support iOS and Mac
 
 # 2.1.7
 - Fix a bug with FLAlertLayers not having a background lol
