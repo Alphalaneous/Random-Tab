@@ -1,3 +1,6 @@
+# 2.2.1
+- iOS and Mac support
+
 # 2.2.0
 - 2.2091 port
 - Rewrite and redesign the whole mod
