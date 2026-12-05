@@ -1,967 +1,22 @@
 #include "RandomLayer.hpp"
 #include <Geode/modify/LevelBrowserLayer.hpp>
-
-class $modify(MyLevelBrowserLayer, LevelBrowserLayer) {
-
-	struct Fields {
-		bool m_isRandomTab = false;
-	};
-
-    void setRefreshButton(CCNode* target, SEL_MenuHandler selector) {
-        if (auto menu = getChildByID("refresh-menu")) {
-			if (auto btn = typeinfo_cast<CCMenuItemSpriteExtra*>(menu->getChildByID("refresh-button"))) {
-                btn->m_pListener = target;
-                btn->m_pfnSelector = selector;
-            }
-		}
-    }
-
-	void setRandomTab(){
-		m_fields->m_isRandomTab = true;
-
-		if (auto menu = getChildByID("search-menu")) {
-			menu->setVisible(false);
-		}
-		if (auto menu = getChildByID("prev-page-menu")) {
-			menu->setVisible(false);
-		}
-		if (auto menu = getChildByID("next-page-menu")) {
-			menu->setVisible(false);
-		}
-		if (auto menu = getChildByID("page-menu")) {
-			menu->setVisible(false);
-		}
-		if (auto label = getChildByID("level-count-label")) {
-			label->setVisible(false);
-		}
-		if (m_fields->m_isRandomTab) {
-			if (m_list) {
-				if (auto label = typeinfo_cast<CCLabelBMFont*>(m_list->getChildByID("title"))){
-					label->setString("Random Levels");
-				}
-			}
-		}
-		
-		auto bg = CCSprite::create("background.png"_spr);
-		bg->setUserObject("width", CCFloat::create(bg->getContentSize().width));
-		bg->setUserObject("height", CCFloat::create(bg->getContentSize().height));
-		bg->setID("bg-overlay"_spr);
-		bg->setScale(0.8f);
-		bg->setOpacity(25);
-        bg->setBlendFunc({ GL_ONE, GL_ONE_MINUS_CONSTANT_ALPHA });
-		ccTexParams params = {GL_LINEAR, GL_LINEAR, GL_REPEAT, GL_REPEAT};
-        bg->getTexture()->setTexParameters(&params);
-        
-        bg->setZOrder(-1);
-        bg->setAnchorPoint({0, 0});
-		bg->setRotation(10);
-		auto winSize = CCDirector::get()->getWinSize();
-
-		bg->setPosition({-winSize.width/2, -winSize.height/2});
-
-        auto rect = bg->getTextureRect();
-        rect.size = rect.size * (CCPoint(winSize) / CCPoint(bg->getScaledContentSize()) * 2);
-        rect.origin = CCPoint{0, 0};
-        bg->setTextureRect(rect);
-		addChild(bg);
-
-		animateBG(0);
-		schedule(schedule_selector(MyLevelBrowserLayer::animateBG));
-	}
-
-	void animateBG(float dt){
-
-		auto bg = typeinfo_cast<CCSprite*>(getChildByID("bg-overlay"_spr));
-
-		auto width = static_cast<CCFloat*>(bg->getUserObject("width"))->getValue();
-		auto height = static_cast<CCFloat*>(bg->getUserObject("height"))->getValue();
-
-		auto rect = bg->getTextureRect();
-
-		static float dX;
-		static float dY;
-
-		rect.origin.x = dX;
-		rect.origin.y = dY;
-
-		dX = rect.origin.x - 2 * dt;
-		dY = rect.origin.y + 6 * dt;
-
-		if (dX >= std::abs(width)) {
-			dX = 0;
-		}
-
-		if (dY >= std::abs(height)) {
-			dY = 0;
-		}
-
-		rect.origin = CCPoint{dX, dY};
-
-        bg->setTextureRect(rect);
-	}
-
-	void setupLevelBrowser(cocos2d::CCArray* p0){
-		LevelBrowserLayer::setupLevelBrowser(p0);
-		if (m_fields->m_isRandomTab) {
-			if (m_list) {
-				if (auto label = typeinfo_cast<CCLabelBMFont*>(m_list->getChildByID("title"))) {
-					label->setString("Random Levels");
-				}
-			}
-		}
-	}
-};
-
-Toggle* createToggle(ZStringView text, CCNode* target, SEL_MenuHandler callback, ZStringView savedValue) {
-    auto menu = Toggle::create();
-    menu->ignoreAnchorPointForPosition(false);
-    menu->setContentSize({180, 30});
-    menu->setLayout(RowLayout::create()->setGap(0)->setAxisAlignment(AxisAlignment::Start)->setAutoScale(false));
-
-    auto toggle = CCMenuItemToggler::createWithStandardSprites(target, callback, 0.5f);
-    toggle->toggle(Mod::get()->getSavedValue<bool>(savedValue));
-    auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
-    label->setAnchorPoint({0, 0.5f});
-    label->setScale(0.4f);
-
-    menu->addChild(toggle);
-    menu->addChild(label);
-
-    menu->updateLayout();
-
-    menu->m_toggler = toggle;
-    menu->m_label = label;
-
-    return menu;
-}
-
-std::unordered_map<int, std::string> RandomLayer::parseLevel(ZStringView str) {
-    std::unordered_map<int, std::string> result;
-
-    size_t start = 0;
-    int delimiterCount = 0;
-
-    for (size_t i = 0; i <= str.length(); ++i) {
-        if (i == str.length() || str.view()[i] == ':') {
-            delimiterCount++;
-
-            if (delimiterCount == 2 || i == str.length()) {
-                std::string_view segment = str.view().substr(start, i - start);
-                
-                size_t delimPos = segment.find(':');
-                if (delimPos != std::string::npos) {
-
-                    int first = utils::numFromString<int>(segment.substr(0, delimPos)).unwrapOr(0);
-                    std::string_view second = segment.substr(delimPos + 1);
-
-                    result[first] = second;
-                }
-
-                start = i + 1;
-                delimiterCount = 0;
-            }
-        }
-    }
-
-    return result;
-}
-
-std::unordered_map<int, std::unordered_map<int, std::vector<int>>> RandomLayer::parse(ZStringView str) {
-    std::unordered_map<int, std::unordered_map<int, std::vector<int>>> result;
-
-    size_t start = 0;
-    int delimiterCount = 0;
-
-    for (size_t i = 0; i <= str.length(); ++i) {
-        if (i == str.length() || str.view()[i] == ',') {
-            delimiterCount++;
-
-            if (delimiterCount == 2 || i == str.length()) {
-                std::string_view segment = str.view().substr(start, i - start);
-                
-                size_t delimPos = segment.find(',');
-                if (delimPos != std::string::npos) {
-
-                    std::string_view first = segment.substr(0, delimPos);
-                    std::string_view second = segment.substr(delimPos + 1);
-
-                    int ID = utils::numFromString<int>(first).unwrapOr(0);
-                    int difficulty = utils::numFromString<int>(second).unwrapOr(0);
-                    int internalDifficulty = 0;
-                    switch (difficulty)
-                    {
-                    case 1:
-                        internalDifficulty = 7;
-                        break;
-                    case 2:
-                        internalDifficulty = 1;
-                        break;
-                    case 3:
-                        internalDifficulty = 2;
-                        break;
-                    case 4:
-                    case 5:
-                        internalDifficulty = 3;
-                        break;
-                    case 6:
-                    case 7: 
-                        internalDifficulty = 4;
-                        break;
-                    case 8:
-                    case 9:
-                        internalDifficulty = 5;
-                        break;
-                    case 10:
-                        internalDifficulty = 6;
-                        break;
-                    default:
-                        break;
-                    }
-                    result[betweenWhich(ID)][internalDifficulty].push_back(ID);
-                }
-
-                start = i + 1;
-                delimiterCount = 0;
-            }
-        }
-    }
-
-    return result;
-}
-
-int RandomLayer::betweenWhich(int id) {
-    for (const auto& [k, v] : m_versionData) {
-        if (id >= v.first && id <= v.second) {
-            return k;
-        }
-    }
-    return -1;
-};
-
-bool RandomLayer::init() {
-    if (!CCLayer::init()) return false;
-
-    auto winSize = CCDirector::get()->getWinSize();
-
-    unsigned long fileSize = 0;
-    unsigned char* buffer = CCFileUtils::get()->getFileData("LevelStats.dat", "rb", &fileSize);    
-
-    if (buffer && fileSize != 0) {
-        std::string data = std::string(reinterpret_cast<char*>(buffer), fileSize);
-        m_ratedLevels = parse(data);
-    }
-
-    m_versionButtons = CCArray::create();
-    m_difficultyButtons = CCArray::create();
-
-    m_filteredVersions = Mod::get()->getSavedValue<std::vector<int>>("version-filter");
-    m_filteredDifficulties = Mod::get()->getSavedValue<std::vector<int>>("difficulty-filter");
-
-    auto backMenu = CCMenu::create();
-    backMenu->setContentSize({48, 48});
-    backMenu->ignoreAnchorPointForPosition(false);
-    backMenu->setAnchorPoint({0, 1});
-    backMenu->setPosition({0, winSize.height});
-
-    auto backSprite = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
-    auto backBtn = CCMenuItemSpriteExtra::create(backSprite, this, menu_selector(RandomLayer::onBack));
-    backBtn->setPosition(backMenu->getContentSize()/2);
-
-    backMenu->addChild(backBtn);
-
-    auto clearFiltersMenu = CCMenu::create();
-    clearFiltersMenu->setContentSize({48, 48});
-    clearFiltersMenu->ignoreAnchorPointForPosition(false);
-    clearFiltersMenu->setAnchorPoint({1, 1});
-    clearFiltersMenu->setPosition({winSize.width, winSize.height});
-
-    auto clearSprite = CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png");
-    clearSprite->setScale(0.8f);
-    auto clearBtn = CCMenuItemSpriteExtra::create(clearSprite, this, menu_selector(RandomLayer::onClearFilters));
-    clearBtn->setPosition(clearFiltersMenu->getContentSize()/2);
-    
-    clearFiltersMenu->addChild(clearBtn);
-
-    auto background = CCSprite::create("GJ_gradientBG.png");
-    background->setPosition({-5, -5});
-
-    float scaleX = (winSize.width + 10) / background->getContentWidth();
-    float scaleY = (winSize.height + 10) / background->getContentHeight();
-
-    background->setScaleX(scaleX);
-    background->setScaleY(scaleY);
-    background->setZOrder(-3);
-    background->setColor({0, 102, 255});
-    background->setAnchorPoint({0, 0});
-
-    auto logo = CCSprite::create("random-tab-logo.png"_spr);
-    logo->setPosition({winSize.width/2, winSize.height - 40});
-    addChild(logo);
-
-    auto bottomLeftCorner = CCSprite::createWithSpriteFrameName("GJ_sideArt_001.png");
-    bottomLeftCorner->setPosition({-1, -1});
-    bottomLeftCorner->setAnchorPoint({0, 0});
-
-    auto bottomRightCorner = CCSprite::createWithSpriteFrameName("GJ_sideArt_001.png");
-    bottomRightCorner->setPosition({winSize.width + 1, -1});
-    bottomRightCorner->setAnchorPoint({1, 0});
-    bottomRightCorner->setFlipX(true);
-
-    auto topLeftCorner = CCSprite::createWithSpriteFrameName("GJ_sideArt_001.png");
-    topLeftCorner->setPosition({-1, winSize.height + 1});
-    topLeftCorner->setAnchorPoint({0, 1});
-    topLeftCorner->setFlipY(true);
-
-    auto topRightCorner = CCSprite::createWithSpriteFrameName("GJ_sideArt_001.png");
-    topRightCorner->setPosition({winSize.width + 1, winSize.height + 1});
-    topRightCorner->setAnchorPoint({1, 1});
-    topRightCorner->setFlipX(true);
-    topRightCorner->setFlipY(true);
-
-    auto searchBG = geode::NineSlice::create("square02b_001.png");
-    searchBG->setContentSize({365, 50});
-    searchBG->setPosition({winSize.width/2, winSize.height/2 + 60});
-    searchBG->setColor({0, 56, 141});
-
-    addChild(searchBG);
-
-    auto searchMenu = CCMenu::create();
-    searchMenu->setContentSize({365, 50});
-    searchMenu->setPosition({winSize.width/2, winSize.height/2 + 60});
-    searchMenu->ignoreAnchorPointForPosition(false);
-    searchMenu->setLayout(RowLayout::create()->setGap(10));
-    searchMenu->setZOrder(1);
-
-    addChild(searchMenu);
-
-    auto listButtonSpr = CCSprite::createWithSpriteFrameName("GJ_longBtn03_001.png");
-    auto listButtonLabel = CCLabelBMFont::create("Randomize Them!", "bigFont.fnt");
-    listButtonLabel->setPosition(listButtonSpr->getContentSize()/2);
-    listButtonLabel->setScale(0.5f);
-    listButtonLabel->setPositionY(listButtonLabel->getPositionY() + 1);
-    listButtonSpr->addChild(listButtonLabel);
-
-    m_listButton = CCMenuItemSpriteExtra::create(listButtonSpr, this, menu_selector(RandomLayer::onRandomList));
-    listButtonSpr->setCascadeColorEnabled(true);
-    listButtonSpr->setCascadeOpacityEnabled(true);
-
-    auto randomLevelSpr = CCSprite::createWithSpriteFrameName("GJ_longBtn03_001.png");
-    auto randomLevelLabel = CCLabelBMFont::create("I'm Feeling Lucky!", "bigFont.fnt");
-    randomLevelLabel->setPosition(randomLevelSpr->getContentSize()/2);
-    randomLevelLabel->setScale(0.5f);
-    randomLevelLabel->setPositionY(randomLevelLabel->getPositionY() + 1);
-    randomLevelSpr->addChild(randomLevelLabel);
-
-    auto randomLevelButton = CCMenuItemSpriteExtra::create(randomLevelSpr, this, menu_selector(RandomLayer::onRandomLevel));
-    randomLevelSpr->setCascadeColorEnabled(true);
-    randomLevelSpr->setCascadeOpacityEnabled(true);
-
-    searchMenu->addChild(m_listButton);
-    searchMenu->addChild(randomLevelButton);
-
-    searchMenu->updateLayout();
-
-    auto filtersLabel = CCLabelBMFont::create("Filters", "bigFont.fnt");
-    filtersLabel->setPosition({winSize.width/2, winSize.height/2 + 20});
-    filtersLabel->setScale(0.5f);
-
-    auto toggles = CCNode::create();
-    toggles->setContentSize({360, 30});
-    toggles->setPosition({winSize.width/2, winSize.height/2 - 10});
-    toggles->ignoreAnchorPointForPosition(false);
-    toggles->setAnchorPoint({0.5f, 0.5f});
-    toggles->setLayout(RowLayout::create()->setGap(0)->setAxisAlignment(AxisAlignment::Start)->setAutoScale(false));
-    toggles->setZOrder(1);
-
-    m_ratedToggle = createToggle("Rated Levels", this, menu_selector(RandomLayer::onRatedToggle), "rated-filter");
-    m_completedToggle = createToggle("Completed Levels", this, menu_selector(RandomLayer::onCompletedToggle), "completed-filter");
-    toggles->addChild(m_ratedToggle);
-
-    m_ratedOnly = Mod::get()->getSavedValue<bool>("rated-filter");
-    m_completedOnly = Mod::get()->getSavedValue<bool>("completed-filter");
-    //toggles->addChild(m_completedToggle);
-
-    auto togglesBG = geode::NineSlice::create("square02b_001.png");
-    togglesBG->setContentSize({365, 36});
-    togglesBG->setPosition({winSize.width/2, winSize.height/2 - 10});
-    togglesBG->setColor({0, 46, 117});
-
-    toggles->updateLayout();
-
-    addChild(toggles);
-
-    m_difficultiesMenu = CCMenu::create();
-    m_difficultiesMenu->setContentSize({365, 50});
-    m_difficultiesMenu->setPosition({winSize.width/2, winSize.height/2 - 60});
-    m_difficultiesMenu->ignoreAnchorPointForPosition(false);
-    m_difficultiesMenu->setLayout(RowLayout::create()->setGap(20));
-    m_difficultiesMenu->setZOrder(1);
-
-    auto difficultiesBG = geode::NineSlice::create("square02b_001.png");
-    difficultiesBG->setContentSize({365, 50});
-    difficultiesBG->setPosition({winSize.width/2, winSize.height/2 - 60});
-    difficultiesBG->setColor({0, 36, 91});
-
-    auto versionsMenu = CCMenu::create();
-    versionsMenu->setContentSize({350, 50});
-    versionsMenu->setPosition({winSize.width/2, winSize.height/2 - 120});
-    versionsMenu->ignoreAnchorPointForPosition(false);
-    versionsMenu->setLayout(RowLayout::create()->setGap(5)->setGrowCrossAxis(true)->setAutoScale(false));
-    versionsMenu->setZOrder(1);
-
-    versionsMenu->addChild(createVersionButton(" 1.0 ", 0));
-    versionsMenu->addChild(createVersionButton(" 1.1 ", 1));
-    versionsMenu->addChild(createVersionButton(" 1.2 ", 2));
-    versionsMenu->addChild(createVersionButton(" 1.3 ", 3));
-    versionsMenu->addChild(createVersionButton(" 1.4 ", 4));
-    versionsMenu->addChild(createVersionButton(" 1.5 ", 5));
-    versionsMenu->addChild(createVersionButton(" 1.6 ", 6));
-    versionsMenu->addChild(createVersionButton(" 1.7 ", 7));
-    versionsMenu->addChild(createVersionButton(" 1.8 ", 8));
-    versionsMenu->addChild(createVersionButton(" 1.9 ", 9));
-    versionsMenu->addChild(createVersionButton(" 2.0 ", 10));
-    versionsMenu->addChild(createVersionButton(" 2.1 ", 11));
-    m_twoPointTwoButton = createVersionButton(" 2.2 ", 12);
-    versionsMenu->addChild(m_twoPointTwoButton);
-    m_randomButton = createVersionButton(" Random ", -2);
-    versionsMenu->addChild(m_randomButton);
-
-    versionsMenu->updateLayout();
-
-    auto versionsBG = geode::NineSlice::create("square02b_001.png");
-    versionsBG->setContentSize({365, 50});
-    versionsBG->setPosition({winSize.width/2, winSize.height/2 - 120});
-    versionsBG->setColor({0, 31, 79});
-
-    m_difficultiesMenu->addChild(createDifficultyButton("difficulty_01_btn_001.png", 1));
-    m_difficultiesMenu->addChild(createDifficultyButton("difficulty_02_btn_001.png", 2));
-    m_difficultiesMenu->addChild(createDifficultyButton("difficulty_03_btn_001.png", 3));
-    m_difficultiesMenu->addChild(createDifficultyButton("difficulty_04_btn_001.png", 4));
-    m_difficultiesMenu->addChild(createDifficultyButton("difficulty_05_btn_001.png", 5));
-    m_difficultiesMenu->addChild(createDifficultyButton("difficulty_06_btn_001.png", 6));
-    m_difficultiesMenu->addChild(createDifficultyButton("difficulty_auto_btn_001.png", 7));
-    
-    m_difficultiesMenu->updateLayout();
-
-    addChild(m_difficultiesMenu);
-    addChild(versionsMenu);
-
-    addChild(filtersLabel);
-    addChild(difficultiesBG);
-    addChild(versionsBG);
-    addChild(togglesBG);
-
-    addChild(bottomLeftCorner);
-    addChild(bottomRightCorner);
-    addChild(topLeftCorner);
-    addChild(topRightCorner);
-
-    addChild(background);
-    addChild(backMenu);
-    addChild(clearFiltersMenu);
-
-    if (!m_ratedOnly) {
-        m_difficultiesMenu->setOpacity(127);
-        m_difficultiesMenu->setColor({125, 125, 125});
-        m_difficultiesMenu->setEnabled(false);
-    }
-
-    if (!m_filteredDifficulties.empty()) {
-        m_twoPointTwoButton->setColor({125, 50, 50});
-        m_twoPointTwoButton->setEnabled(false);
-    }
-
-    ratedAnd2p2Check();
-
-    setKeypadEnabled(true);
-
-    return true;
-}
-
-CCMenuItemSpriteExtra* RandomLayer::createVersionButton(ZStringView label, int version) {
-
-    auto versionLabel = CCLabelBMFont::create(label.c_str(), "bigFont.fnt");
-    versionLabel->setScale(0.5);
-
-    auto btn = CCMenuItemSpriteExtra::create(versionLabel, this, menu_selector(RandomLayer::onVersionButton));
-    if (!isVersionSelected(version)) {
-        btn->setColor({125, 125, 125});
-    }
-
-    btn->setTag(version);
-
-    m_versionButtons->addObject(btn);
-
-    return btn;
-}
-
-CCMenuItemSpriteExtra* RandomLayer::createDifficultyButton(ZStringView texture, int difficulty) {
-
-    auto difficultySprite = CCSprite::createWithSpriteFrameName(texture.c_str());
-    difficultySprite->setScale(0.8f);
-
-    auto btn = CCMenuItemSpriteExtra::create(difficultySprite, this, menu_selector(RandomLayer::onDifficultyButton));
-    if (!isDifficultySelected(difficulty)) {
-        btn->setColor({125, 125, 125});
-    }
-    btn->setTag(difficulty);
-
-    m_difficultyButtons->addObject(btn);
-
-    return btn;
-}
-
-bool RandomLayer::isVersionSelected(int version) {
-    return std::find(m_filteredVersions.begin(), m_filteredVersions.end(), version) != m_filteredVersions.end();
-}
-
-bool RandomLayer::isDifficultySelected(int difficulty) {
-    return std::find(m_filteredDifficulties.begin(), m_filteredDifficulties.end(), difficulty) != m_filteredDifficulties.end();
-}
-
-void RandomLayer::removeVersion(int version) {
-    m_filteredVersions.erase(std::remove(m_filteredVersions.begin(), m_filteredVersions.end(), version), m_filteredVersions.end());
-}
-
-void RandomLayer::removeDifficulty(int difficulty) {
-    m_filteredDifficulties.erase(std::remove(m_filteredDifficulties.begin(), m_filteredDifficulties.end(), difficulty), m_filteredDifficulties.end());
-}
-
-int RandomLayer::getRandomFromFilters(int versionOverride, bool randomOverride) {
-    if (m_ratedOnly && !randomOverride) {
-        std::vector<int> validLevels;
-
-        auto insertLevels = [&](int version) {
-            if (!m_filteredDifficulties.empty() && m_ratedOnly) {
-                for (int difficulty : m_filteredDifficulties) {
-                    const auto& levels = m_ratedLevels[version][difficulty];
-                    validLevels.insert(validLevels.end(), levels.begin(), levels.end());
-                }
-            } 
-            else {
-                for (const auto& [difficulty, levels] : m_ratedLevels[version]) {
-                    validLevels.insert(validLevels.end(), levels.begin(), levels.end());
-                }
-            }
-        };
-
-        if (versionOverride != -1) {
-            insertLevels(versionOverride);
-        }
-        else if (!m_filteredVersions.empty()) {
-            for (int version : m_filteredVersions) {
-                insertLevels(version);
-            }
-        }
-        else {
-            for (const auto& [version, _] : m_ratedLevels) {
-                insertLevels(version);
-            }
-        }
-
-        if (validLevels.empty()) {
-            return 0;
-        }
-        return validLevels[utils::random::generate(0, validLevels.size() - 1)];
-
-    }
-    else {
-        std::vector<std::pair<int, int>> ranges;
-
-        if (versionOverride != -1) {
-            ranges.push_back(m_versionData[versionOverride]);
-        }
-        else {
-            for (int version : m_filteredVersions) {
-                ranges.push_back(m_versionData[version]);
-            }
-        }
-        int randomRange = 0;
-        int randomID = 0;
-        if (m_filteredVersions.size() > 1) {
-            int randomRange = utils::random::generate(0, ranges.size() - 1);
-            std::pair<int, int> range = ranges[randomRange];
-            randomID = utils::random::generate(range.first, range.second);
-        }
-        else if (m_filteredVersions.size() == 1) {
-            randomID = utils::random::generate(ranges[0].first, ranges[0].second);
-        }
-        if (m_filteredVersions.size() == 0) {
-            randomID = utils::random::generate(128, 130000000);
-        }
-
-        return randomID;
+#include <asp/iter.hpp>
+#include "CCValueTo.hpp"
+#include "Utils.hpp"
+#include "RandomBrowserLayer.hpp"
+#include "RandomHandler.hpp"
+
+namespace random_tab {
+
+RandomLayer::~RandomLayer() {
+    if (m_lowpassDSP) {
+        FMODAudioEngine::get()->m_backgroundMusicChannel->removeDSP(m_lowpassDSP);
+        m_lowpassDSP->release();
     }
 }
-
-int RandomLayer::getRandomID() {
-    int versionOverride = -1;
-    if (isVersionSelected(-2)) {
-        versionOverride = utils::random::generate(0, m_versionData.size() - 2);
-    }
-
-    if (isVersionSelected(12)) {
-        return 0;
-    }
-    else {
-        return getRandomFromFilters(versionOverride);
-    }
-}
-
-std::string RandomLayer::getRandomIDsList(int amountOverride, bool allow2p2) {
-    std::ostringstream query;
-    bool addSeparator = false;
-    int versionOverride = -1;
-    int offset = 2;
-    if (allow2p2) offset = 1;
-    if (isVersionSelected(-2)) {
-        versionOverride = utils::random::generate(0, m_versionData.size() - offset);
-    }
-
-    int amount = 100;
-    if (m_ratedOnly) amount = 11;
-    if (amountOverride != 0) amount = amountOverride;
-
-    for (int n = 0; n < amount; n++) {
-        if (addSeparator) query << ",";
-        query << getRandomFromFilters(versionOverride, allow2p2);
-        addSeparator = true;
-    }
-
-    return query.str();
-}
-
-void RandomLayer::onRandomListReplace(CCObject* object) {
-    auto searchObject = GJSearchObject::create(SearchType::Type19, getRandomIDsList());
-
-    auto browserLayer = static_cast<MyLevelBrowserLayer*>(LevelBrowserLayer::create(searchObject));
-    browserLayer->setRandomTab();
-    browserLayer->setRefreshButton(this, menu_selector(RandomLayer::onRandomListReplace));
-
-    auto scene = CCScene::create();
-    scene->addChild(browserLayer);
-
-    CCDirector::get()->replaceScene(scene);
-}
-
-void RandomLayer::onRandomList(CCObject* object) {
-    auto searchObject = GJSearchObject::create(SearchType::Type19, getRandomIDsList());
-
-    auto browserLayer = static_cast<MyLevelBrowserLayer*>(LevelBrowserLayer::create(searchObject));
-    browserLayer->setRandomTab();
-    browserLayer->setRefreshButton(this, menu_selector(RandomLayer::onRandomListReplace));
-
-    auto scene = CCScene::create();
-    scene->addChild(browserLayer);
-
-	auto transitionFade = CCTransitionFade::create(0.5, scene);
-    CCDirector::get()->pushScene(transitionFade);
-}
-
-GJGameLevel* RandomLayer::levelFromData(ZStringView data) {
-    if (data == "-1") return nullptr;
-
-    auto parts = utils::string::split(data, "#");
-    std::string levelsStr = parts[0];
-    std::string creatorsStr = "";
-    if (parts.size() > 1) creatorsStr = parts[1];
-
-    std::unordered_map<int, std::pair<std::string, int>> accountInformation;
-
-    auto creatorsData = utils::string::split(creatorsStr, "|");
-
-    for (const std::string& creatorPart : creatorsData) {
-        auto creatorData = utils::string::split(creatorPart, ":");
-        int userID = utils::numFromString<int>(creatorData[0]).unwrapOr(0);
-        std::string userName = creatorData[1];
-        int accountID = utils::numFromString<int>(creatorData[2]).unwrapOr(0);
-        accountInformation[userID] = {userName, accountID};
-    }
-
-    auto levels = utils::string::split(levelsStr, "|");
-    if (levels.size() == 0) return nullptr;
-    std::string firstLevel = levels[0];
-    auto levelData = parseLevel(firstLevel);
-    
-    GJGameLevel* level = nullptr;
-    auto levelObject = GameLevelManager::get()->m_onlineLevels->objectForKey(levelData[1]);
-
-    if (levelObject) level = static_cast<GJGameLevel*>(levelObject);
-    else level = GJGameLevel::create();
-
-    level->m_levelID = utils::numFromString<int>(levelData[1]).unwrapOr(0);
-    level->m_levelName = levelData[2];
-    level->m_levelDesc = levelData[3];
-    level->m_levelVersion = utils::numFromString<int>(levelData[5]).unwrapOr(0);
-    level->m_userID = utils::numFromString<int>(levelData[6]).unwrapOr(0);
-    level->m_creatorName = accountInformation[level->m_userID].first;
-    level->m_accountID = accountInformation[level->m_userID].second;
-    level->m_downloads = utils::numFromString<int>(levelData[10]).unwrapOr(0);
-    level->m_gameVersion = utils::numFromString<int>(levelData[13]).unwrapOr(0);
-    level->m_likes = utils::numFromString<int>(levelData[14]).unwrapOr(0);
-    level->m_levelLength = utils::numFromString<int>(levelData[15]).unwrapOr(0);
-    level->m_stars = utils::numFromString<int>(levelData[18]).unwrapOr(0);
-    level->m_featured = utils::numFromString<int>(levelData[19]).unwrapOr(0);
-    level->m_autoLevel = utils::numFromString<int>(levelData[20]).unwrapOr(0);
-    level->m_audioTrack = utils::numFromString<int>(levelData[12]).unwrapOr(0);
-    level->m_songID = utils::numFromString<int>(levelData[35]).unwrapOr(0);
-    level->m_coins = utils::numFromString<int>(levelData[37]).unwrapOr(0);
-    level->m_coinsVerified = utils::numFromString<int>(levelData[38]).unwrapOr(0);
-    level->m_starsRequested = utils::numFromString<int>(levelData[39]).unwrapOr(0);
-    level->m_isEpic = utils::numFromString<int>(levelData[42]).unwrapOr(0);
-    level->m_demonDifficulty = utils::numFromString<int>(levelData[43]).unwrapOr(0);
-    level->m_songIDs = levelData[52];
-    level->m_sfxIDs = levelData[53];
-
-    return level;
-}
-
-void RandomLayer::makeSearchFor(ZStringView ids, int type, std::function<void(GJGameLevel*)>&& onLoad) {
-    auto req = web::WebRequest();
-    req.bodyString(fmt::format("str={}&type={}&secret=Wmfd2893gb7", ids, type));
-    req.userAgent("");
-    req.header("Content-Type", "application/x-www-form-urlencoded");
-
-    m_listeners[ids].spawn(
-        req.post("http://www.boomlings.com/database/getGJLevels21.php"),
-        [this, onLoad, ids] (web::WebResponse value) {
-            if (value.ok()) {
-                auto strRes = value.string();
-                if (!strRes) return;
-                onLoad(levelFromData(strRes.unwrap()));
-            }
-        }
-    );
-}
-
-void RandomLayer::goToRandomLevel(float dt) {
-
-    if (!(m_waitAlert && m_waitAlert->getParent())) {
-        m_waitAlert = geode::createQuickPopup("Finding Level", "Please wait...", "Cancel", nullptr, [this] (FLAlertLayer*, bool confirm) {
-            for (const auto& [k, v] : m_listeners) {
-                m_listeners.erase(k);
-            }
-        });
-    }
-
-    if ((isVersionSelected(12) || isVersionSelected(-2)) && m_ratedOnly) {
-        auto ids = getRandomIDsList(1000, true);
-        makeSearchFor(ids, 10, [this, ids] (GJGameLevel* level) {
-            if (level) {
-                if (m_waitAlert) m_waitAlert->removeFromParent();
-                auto lel = LevelInfoLayer::create(level, false);
-                if (lel->m_level->m_levelString.size() == 0) {
-                    lel->downloadLevel();
-                }
-                auto scene = CCScene::create();
-                scene->addChild(lel);
-
-                auto transitionFade = CCTransitionFade::create(0.5, scene);
-                CCDirector::get()->pushScene(transitionFade);
-            }
-            else {
-                scheduleOnce(schedule_selector(RandomLayer::goToRandomLevel), 1);
-            }
-            m_listeners.erase(ids);
-        });
-    }
-    else {
-        auto ids = getRandomIDsList();
-        makeSearchFor(ids, 19, [this, ids] (GJGameLevel* level) {
-            if (level) {
-                if (m_waitAlert) m_waitAlert->removeFromParent();
-                auto lel = LevelInfoLayer::create(level, false);
-                if (lel->m_level->m_levelString.size() == 0) {
-                    lel->downloadLevel();
-                }                
-                auto scene = CCScene::create();
-                scene->addChild(lel);
-
-                auto transitionFade = CCTransitionFade::create(0.5, scene);
-                CCDirector::get()->pushScene(transitionFade);
-            }
-            else {
-                scheduleOnce(schedule_selector(RandomLayer::goToRandomLevel), 1);
-            }
-            m_listeners.erase(ids);
-        });
-    }
-}
-
-void RandomLayer::onRandomLevel(CCObject* object) {
-    goToRandomLevel(0);
-}
-
-void RandomLayer::onClearFilters(CCObject* object) {
-
-    geode::createQuickPopup("Clear Filters", "Do you want to <cr>reset</c> all your <cy>filters</c>?", "No", "Yes", [this] (FLAlertLayer*, bool confirmed) {
-        if (confirmed) {
-            m_filteredVersions.clear();
-            m_filteredDifficulties.clear();
-            m_ratedOnly = false;
-            m_completedOnly = false;
-            for (auto vBtn : CCArrayExt<CCMenuItemSpriteExtra*>(m_versionButtons)) {
-                vBtn->setColor({125, 125, 125});
-            }
-            for (auto vBtn : CCArrayExt<CCMenuItemSpriteExtra*>(m_difficultyButtons)) {
-                vBtn->setColor({125, 125, 125});
-            }
-            m_ratedToggle->m_toggler->toggle(false);
-            //m_completedToggle->m_toggler->toggle(false);
-
-            m_difficultiesMenu->setOpacity(127);
-            m_difficultiesMenu->setColor({125, 125, 125});
-            m_difficultiesMenu->setEnabled(false);
-
-            Mod::get()->setSavedValue("rated-filter", m_ratedOnly);
-            Mod::get()->setSavedValue("completed-filter", m_completedOnly);
-            Mod::get()->setSavedValue("version-filter", m_filteredVersions);
-            Mod::get()->setSavedValue("difficulty-filter", m_filteredDifficulties);
-        }
-    }, true);
-}
-
-void RandomLayer::ratedAnd2p2Check() {
-    if (m_ratedOnly && isVersionSelected(12)) {
-        m_listButton->setEnabled(false);
-        m_listButton->setColor({125, 125, 125});
-        m_listButton->setOpacity(100);
-    }
-    else {
-        m_listButton->setEnabled(true);
-        m_listButton->setColor({255, 255, 255});
-        m_listButton->setOpacity(255);
-    }
-
-    if (isVersionSelected(-2)) {
-        m_difficultiesMenu->setOpacity(125);
-        m_difficultiesMenu->setColor({125, 125, 125});
-        m_difficultiesMenu->setEnabled(false);
-    }
-}
-
-
-void RandomLayer::onRatedToggle(CCObject* object) {
-    CCMenuItemToggler* toggler = static_cast<CCMenuItemToggler*>(object);
-    m_ratedOnly = !toggler->isOn();
-
-    if (m_ratedOnly) {
-        m_difficultiesMenu->setOpacity(255);
-        m_difficultiesMenu->setColor({255, 255, 255});
-        m_difficultiesMenu->setEnabled(true);
-        if (!m_filteredDifficulties.empty()) {
-            m_twoPointTwoButton->setColor({125, 50, 50});
-            m_twoPointTwoButton->setEnabled(false);
-        }
-        else if (isVersionSelected(12)) {
-            m_twoPointTwoButton->setColor({255, 255, 255});
-        }
-        else {
-            m_twoPointTwoButton->setColor({125, 125, 125});
-        }
-    }
-    else {
-        m_difficultiesMenu->setOpacity(127);
-        m_difficultiesMenu->setColor({125, 125, 125});
-        m_difficultiesMenu->setEnabled(false);
-        if (isVersionSelected(12)) {
-            m_twoPointTwoButton->setColor({255, 255, 255});
-        }
-        else {
-            m_twoPointTwoButton->setColor({125, 125, 125});
-        }
-        m_twoPointTwoButton->setEnabled(true);
-    }
-    ratedAnd2p2Check();
-    Mod::get()->setSavedValue("rated-filter", m_ratedOnly);
-}
-
-void RandomLayer::onCompletedToggle(CCObject* object) {
-    auto toggler = static_cast<CCMenuItemToggler*>(object);
-    m_completedOnly = !toggler->isOn();
-    Mod::get()->setSavedValue("completed-filter", m_completedOnly);
-}
-
-void RandomLayer::onVersionButton(CCObject* object) {
-
-    auto btn = static_cast<CCMenuItemSpriteExtra*>(object);
-
-    m_difficultiesMenu->setOpacity(255);
-    m_difficultiesMenu->setColor({255, 255, 255});
-    m_difficultiesMenu->setEnabled(true);
-
-    if (isVersionSelected(btn->getTag())) {
-        btn->setColor({125, 125, 125});
-        removeVersion(btn->getTag());
-    }
-    else {
-        if (btn->getTag() == -2) {
-            m_difficultiesMenu->setOpacity(127);
-            m_difficultiesMenu->setColor({125, 125, 125});
-            m_difficultiesMenu->setEnabled(false);
-            m_filteredVersions.clear();
-            for (auto vBtn : CCArrayExt<CCMenuItemSpriteExtra*>(m_versionButtons)) {
-                vBtn->setColor({125, 125, 125});
-            }
-            if (!m_filteredDifficulties.empty() && m_ratedOnly) {
-                m_twoPointTwoButton->setColor({125, 50, 50});
-            }
-        }
-        else {
-            m_randomButton->setColor({125, 125, 125});
-            removeVersion(-2);
-        }
-        m_filteredVersions.push_back(btn->getTag());
-        btn->setColor({255, 255, 255});
-    }
-    ratedAnd2p2Check();
-    Mod::get()->setSavedValue("version-filter", m_filteredVersions);
-}
-
-void RandomLayer::onDifficultyButton(CCObject* object) {
-
-    auto btn = static_cast<CCMenuItemSpriteExtra*>(object);
-
-    if (isDifficultySelected(btn->getTag())) {
-        btn->setColor({125, 125, 125});
-        removeDifficulty(btn->getTag());
-    }
-    else {
-        m_filteredDifficulties.push_back(btn->getTag());
-        btn->setColor({255, 255, 255});
-    }
-
-    if (!m_filteredDifficulties.empty()) {
-        m_twoPointTwoButton->setColor({125, 50, 50});
-        m_twoPointTwoButton->setEnabled(false);
-        removeVersion(12);
-    }
-    else {
-        m_twoPointTwoButton->setColor({125, 125, 125});
-        m_twoPointTwoButton->setEnabled(true);
-    }
-
-    Mod::get()->setSavedValue("difficulty-filter", m_filteredDifficulties);
-}
-
-void RandomLayer::keyBackClicked() {
-    onBack(nullptr);
-}
-
-void RandomLayer::onBack(CCObject* object) {
-    CCDirector::get()->popSceneWithTransition(0.5f, PopTransition::kPopTransitionFade);
-}
-
-CCScene* RandomLayer::scene() {
-    auto layer = RandomLayer::create();
-    auto scene = CCScene::create();
-    scene->addChild(layer);
-    return scene;
-}
-
 
 RandomLayer* RandomLayer::create() {
-    RandomLayer* ret = new RandomLayer();
+    auto ret = new RandomLayer();
     if (ret->init()) {
         ret->autorelease();
         return ret;
@@ -969,4 +24,453 @@ RandomLayer* RandomLayer::create() {
 
     delete ret;
     return nullptr;
+}
+
+bool RandomLayer::init() {
+    if (!geode::Popup::init({420.f, 280.f}, "GJ_square05.png")) return false;
+
+    m_bgSprite->setColor({60, 50, 80});
+
+    m_backgroundGradient = CCLayerGradient::create({20, 0, 30, 0}, {0, 0, 0, 0}, {0, 1});
+    m_backgroundGradient->setZOrder(-2);
+    m_backgroundGradient->setContentSize(getContentSize());
+    m_backgroundGradient->setAnchorPoint({0.5f, 0.5f});
+    m_backgroundGradient->ignoreAnchorPointForPosition(false);
+    m_backgroundGradient->setPosition(getContentSize() / 2.f);
+
+    addChild(m_backgroundGradient);
+
+    m_particles = CCParticleSystemQuad::createWithTotalParticles(500, false);
+    m_particles->setDisplayFrame(CCSpriteFrameCache::get()->spriteFrameByName("particle_11_001.png"));
+    m_particles->setDuration(-1.f);
+    m_particles->setLife(10.f);
+    m_particles->setLifeVar(8.f);
+    m_particles->setSpeed(10.f);
+    m_particles->setSpeedVar(5.f);
+    m_particles->setEmissionRate(20.f);
+    m_particles->setAngle(-90.f);
+    m_particles->setAngleVar(90.f);
+    m_particles->setStartSize(15.f);
+    m_particles->setStartSizeVar(10.f);
+    m_particles->setEndSize(5.f);
+    m_particles->setEndSizeVar(3.f);
+    m_particles->setStartSpinVar(30.f);
+    m_particles->setEndSpinVar(5.f);
+    m_particles->setStartColor(ccColor4F{1.f, 1.f, 1.f, 1.f});
+    m_particles->setStartColorVar(ccColor4F{1.f, 1.f, 1.f, 1.f});
+    m_particles->setEndColor(ccColor4F{1.f, 1.f, 1.f, 0.f});
+    m_particles->setEndColorVar(ccColor4F{1.f, 1.f, 1.f, 0.f});
+    m_particles->setFadeInTime(5.f);
+    m_particles->setFadeInTimeVar(3.f);
+    m_particles->setBlendAdditive(false);
+    m_particles->setGravity({0.f, 10.f});
+    m_particles->setRadialAccelVar(10.f);
+    m_particles->setTangentialAccelVar(10.f);
+    m_particles->setPosVar({getContentWidth(), 10.f});
+
+    m_particles->setPosition({getContentWidth() / 2.f, 0.f});
+    m_particles->setZOrder(-1);
+
+    addChild(m_particles);
+
+    setKeypadEnabled(true);
+    setTouchEnabled(true);
+
+    m_closeBtn->setScale(1.f);
+    m_closeBtn->setPosition(m_closeBtn->getPosition() + CCPoint{6.f, -6.f});
+
+    auto backBtn = geode::Button::createWithSpriteFrameName("GJ_arrow_03_001.png", [this] (auto sender) {
+        CCDirector::get()->popSceneWithTransition(0.5f, PopTransition::kPopTransitionFade);
+    });
+    backBtn->setPosition({8.f + backBtn->getScaledContentWidth() / 2.f, m_mainLayer->getContentHeight() - backBtn->getScaledContentHeight() / 2.f - 3.f});
+
+    auto logo = CCSprite::create("random-tab-logo.png"_spr);
+    logo->setScale(0.9f);
+    logo->setPosition({m_mainLayer->getContentWidth() / 2.f, m_mainLayer->getContentHeight() - 30.f});
+
+    auto searchContainer = geode::NineSlice::create("GJ_square06-uhd.png");
+    searchContainer->setContentSize({365.f, 45.f});
+    searchContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, m_mainLayer->getContentHeight() / 2.f + 60.f});
+    searchContainer->setColor({45, 35, 55});
+    searchContainer->setOpacity(128);
+    searchContainer->setLayout(SimpleRowLayout::create()
+        ->setGap(10.f)
+        ->setPadding({5.f, 5.f, 5.f, 5.f})
+    );
+
+    auto listButtonSpr = CCSpriteWithHue::createWithSpriteFrameName("GJ_longBtn03_001.png");
+    listButtonSpr->setHueDegrees(170.f);
+    auto listButtonLabel = geode::Label::create("Randomize Them!", "bigFont.fnt");
+    listButtonLabel->setPosition(listButtonSpr->getContentSize() / 2.f + CCPoint{0.f, 1.f});
+    listButtonLabel->setScale(0.5f);
+    listButtonSpr->addChild(listButtonLabel);
+
+    m_listButton = geode::Button::createWithNode(listButtonSpr, [this] (auto sender) {
+        auto browserLayer = random_tab::RandomBrowserLayer::create(RandomHandler::get()->getRandomIDsList(100));
+
+        auto scene = CCScene::create();
+        scene->addChild(browserLayer);
+
+        auto transitionFade = CCTransitionFade::create(0.5, scene);
+        CCDirector::get()->pushScene(transitionFade);
+    });
+
+    listButtonSpr->setCascadeColorEnabled(true);
+    listButtonSpr->setCascadeOpacityEnabled(true);
+
+    auto randomLevelSpr = CCSpriteWithHue::createWithSpriteFrameName("GJ_longBtn03_001.png");
+    randomLevelSpr->setHueDegrees(170.f);
+    auto randomLevelLabel = geode::Label::create("I'm Feeling Lucky!", "bigFont.fnt");
+    randomLevelLabel->setPosition(randomLevelSpr->getContentSize() / 2.f + CCPoint{0.f, 1.f});
+    randomLevelLabel->setScale(0.5f);
+    randomLevelSpr->addChild(randomLevelLabel);
+
+    auto randomLevelButton = geode::Button::createWithNode(randomLevelSpr, [this] (auto sender) {
+        goToRandomLevel(0);
+    });
+    randomLevelSpr->setCascadeColorEnabled(true);
+    randomLevelSpr->setCascadeOpacityEnabled(true);
+
+    searchContainer->addChild(m_listButton);
+    searchContainer->addChild(randomLevelButton);
+
+    searchContainer->updateLayout();
+
+    auto filtersLabel = geode::Label::create("Filters", "bigFont.fnt");
+    filtersLabel->setAnchorPoint({0.5f, 1.f});
+    filtersLabel->setPosition({m_mainLayer->getContentWidth() / 2.f - 15.f, searchContainer->boundingBox().getMinY() - 15.f});
+    filtersLabel->setScale(0.4f);
+    filtersLabel->validate();
+
+    auto clearBtn = geode::Button::createWithSpriteFrameName("GJ_resetBtn_001.png", [this] (auto sender) {
+        geode::createQuickPopup("Clear Filters", "Do you want to <cr>reset</c> all your <cy>filters</c>?", "No", "Yes", [this] (FLAlertLayer*, bool confirmed) {
+            if (confirmed) {
+                RandomHandler::get()->resetFilters();
+                validate();
+            }
+        }, true);
+    });
+    clearBtn->setScale(0.8f);
+    clearBtn->setPosition({filtersLabel->boundingBox().getMaxX() + clearBtn->getScaledContentWidth() / 2.f + 10.f, filtersLabel->boundingBox().getMidY()});
+
+
+    m_difficultiesContainer = geode::NineSlice::create("GJ_square06-uhd.png");
+    m_difficultiesContainer->setContentSize({365.f, 50.f});
+    m_difficultiesContainer->setAnchorPoint({0.5f, 1.f});
+    m_difficultiesContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, filtersLabel->boundingBox().getMinY() - 8.f});
+    m_difficultiesContainer->setColor({45, 35, 55});
+    m_difficultiesContainer->setOpacity(128);
+    m_difficultiesContainer->setLayout(SimpleRowLayout::create()
+        ->setGap(15.f)
+        ->setMainAxisScaling(AxisScaling::ScaleDown)
+        ->setCrossAxisScaling(AxisScaling::ScaleDown)
+        ->setMainAxisAlignment(MainAxisAlignment::Even)
+        ->setPadding({15.f, 10.f, 20.f, 10.f})
+    );
+
+    auto ratedToggleContents = CCNodeRGBA::create();
+    ratedToggleContents->setAnchorPoint({0.5f, 0.5f});
+    ratedToggleContents->setContentSize({60.f, 50.f});
+    ratedToggleContents->setCascadeColorEnabled(true);
+    ratedToggleContents->setCascadeOpacityEnabled(true);
+
+    auto bigStar = CCSprite::createWithSpriteFrameName("GJ_bigStar_001.png");
+    bigStar->setPosition({40.f, 33.f});
+    bigStar->setRotation(5.f);
+    ratedToggleContents->addChild(bigStar);
+
+    auto bigMoon = CCSprite::createWithSpriteFrameName("GJ_bigMoon_001.png");
+    bigMoon->setPosition({23.f, 17.f});
+    bigMoon->setRotation(-3.f);
+    ratedToggleContents->addChild(bigMoon);
+
+    m_ratedToggle = geode::Button::createWithNode(ratedToggleContents, [this] (auto sender) {
+        auto handler = RandomHandler::get();
+        handler->setRatedOnly(!handler->isRatedOnly());
+        validate();
+    });
+
+    m_ratedToggle->setScale(0.7f);
+
+    m_difficultiesContainer->addChild(m_ratedToggle);
+
+    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_01_btn_001.png", Difficulty::Easy));
+    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_02_btn_001.png", Difficulty::Normal));
+    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_03_btn_001.png", Difficulty::Hard));
+    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_04_btn_001.png", Difficulty::Harder));
+    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_05_btn_001.png", Difficulty::Insane));
+    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_06_btn_001.png", Difficulty::Demon));
+    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_auto_btn_001.png", Difficulty::Auto));
+    
+    m_difficultiesContainer->updateLayout();
+
+    auto versionsContainer = geode::NineSlice::create("GJ_square06-uhd.png");
+    versionsContainer->setContentSize({365.f, 50.f});
+    versionsContainer->setAnchorPoint({0.5f, 1.f});
+    versionsContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, m_difficultiesContainer->boundingBox().getMinY() - 6.f});
+    versionsContainer->setColor({45, 35, 55});
+    versionsContainer->setOpacity(128);
+    versionsContainer->setLayout(RowLayout::create()
+        ->setGap(5.f)
+        ->setGrowCrossAxis(true)
+        ->setAutoScale(false)
+        ->setPadding({5.f, 10.f, 5.f, 10.f})
+    );
+
+    versionsContainer->addChild(createVersionButton(" 1.0 ", Version::v1p0));
+    versionsContainer->addChild(createVersionButton(" 1.1 ", Version::v1p1));
+    versionsContainer->addChild(createVersionButton(" 1.2 ", Version::v1p2));
+    versionsContainer->addChild(createVersionButton(" 1.3 ", Version::v1p3));
+    versionsContainer->addChild(createVersionButton(" 1.4 ", Version::v1p4));
+    versionsContainer->addChild(createVersionButton(" 1.5 ", Version::v1p5));
+    versionsContainer->addChild(createVersionButton(" 1.6 ", Version::v1p6));
+    versionsContainer->addChild(createVersionButton(" 1.7 ", Version::v1p7));
+    versionsContainer->addChild(createVersionButton(" 1.8 ", Version::v1p8));
+    versionsContainer->addChild(createVersionButton(" 1.9 ", Version::v1p9));
+    versionsContainer->addChild(createVersionButton(" 2.0 ", Version::v2p0));
+    versionsContainer->addChild(createVersionButton(" 2.1 ", Version::v2p1));
+
+    m_twoPointTwoButton = createVersionButton(" 2.2 ", Version::v2p2);
+    versionsContainer->addChild(m_twoPointTwoButton);
+
+    m_randomButton = createVersionButton(" Random ", Version::Random);
+    versionsContainer->addChild(m_randomButton);
+
+    versionsContainer->updateLayout();
+
+    geode::addSideArt(m_mainLayer, SideArt::All, SideArtStyle::PopupGold);
+
+    m_mainLayer->addChild(logo);
+    m_mainLayer->addChild(filtersLabel);
+
+    m_mainLayer->addChild(m_difficultiesContainer);
+    m_mainLayer->addChild(versionsContainer);
+    m_mainLayer->addChild(searchContainer);
+
+    m_mainLayer->addChild(clearBtn);
+
+    validate();
+
+    FMODAudioEngine::get()->m_system->createDSPByType(FMOD_DSP_TYPE_MULTIBAND_EQ, &m_lowpassDSP);
+    m_lowpassDSP->setParameterInt(FMOD_DSP_MULTIBAND_EQ_A_FILTER, FMOD_DSP_MULTIBAND_EQ_FILTER_LOWPASS_24DB);
+
+    addOnEnterCallback([this] {
+        OverlayManager::get()->stopActionByTag(66190207);
+
+        auto action = CCValueTo<float>::create(0.5f, 22000.f, 500.f, [self = Ref(this)] (float t, float start, float end, float& value) {
+            value = start + (end - start) * t;
+
+            float cutoff = start * std::pow(end / start, t);
+
+            self->m_lowpassDSP->setParameterFloat(FMOD_DSP_MULTIBAND_EQ_A_FREQUENCY, cutoff);
+        });
+
+        action->setTag(66190207);
+
+        OverlayManager::get()->runAction(action);
+
+        FMODAudioEngine::get()->m_backgroundMusicChannel->addDSP(0, m_lowpassDSP);
+    });
+
+    addOnExitCallback([this] {
+        if (!m_lowpassDSP) return;
+        
+        OverlayManager::get()->stopActionByTag(66190207);
+
+        auto action = CCSequence::createWithTwoActions(
+            CCValueTo<float>::create(0.5f, 500.f, 22000.f, [self = Ref(this)] (float t, float start, float end, float& value) {
+                value = start + (end - start) * t;
+
+                float cutoff = start * std::pow(end / start, t);
+
+                self->m_lowpassDSP->setParameterFloat(FMOD_DSP_MULTIBAND_EQ_A_FREQUENCY, cutoff);
+            }), 
+            CallFuncExt::create([this] {
+                FMODAudioEngine::get()->m_backgroundMusicChannel->removeDSP(m_lowpassDSP);
+            })
+        );
+
+        action->setTag(66190207);
+
+        OverlayManager::get()->runAction(action);
+    });
+
+    return true;
+}
+
+// copied from DailyLevelPage
+void RandomLayer::show() {
+    if (m_noElasticity) {
+        Popup::show();
+        return;
+    }
+    auto opacity = getOpacity();
+    auto target = m_mainLayer->getPosition();
+    m_mainLayer->setPosition({-160.f, target.y});
+    m_mainLayer->runAction(CCEaseElasticOut::create(CCMoveTo::create(0.5f, target), 0.6f));
+    
+    m_backgroundGradient->runAction(CCValueTo<int>::create(0.14f, 0, 200, [this] (float t, int start, int end, int& value) {
+        value = start + (end - start) * t;
+        m_backgroundGradient->setStartOpacity(value);
+    }));
+    m_backgroundGradient->runAction(CCValueTo<int>::create(0.14f, 0, 240, [this] (float t, int start, int end, int& value) {
+        value = start + (end - start) * t;
+        m_backgroundGradient->setEndOpacity(value);
+    }));
+
+    auto scene = CCDirector::get()->getRunningScene();
+    CCNode* parent = m_scene;
+    if (!parent) {
+        m_ZOrder = scene->getHighestChildZ() + 1 < 105 ? 105 : scene->getHighestChildZ() + 1;
+        parent = scene;
+    }
+    if (m_ZOrder == 0) m_ZOrder = 105;
+    parent->addChild(this, m_ZOrder);
+    setOpacity(0);
+    runAction(CCFadeTo::create(0.14f, opacity));
+    setVisible(true);
+}
+
+geode::Button* RandomLayer::createVersionButton(ZStringView label, Version version) {
+    auto versionLabel = geode::Label::create(label.c_str(), "bigFont.fnt");
+    versionLabel->setScale(0.5f);
+    
+    auto btn = geode::Button::createWithNode(versionLabel, [this, version] (auto sender) {
+        auto& filter = RandomHandler::get()->getFilteredVersions();
+
+        if (filter.contains(version)) {
+            filter.erase(version);
+        }
+        else {
+            if (version == Version::Random) {
+                filter.clear();
+            }
+            else {
+                filter.erase(Version::Random);
+            }
+
+            filter.insert(version);
+        }
+        validate();
+    });
+
+    btn->setTag(static_cast<int>(version));
+
+    m_versionButtons.push_back(btn);
+
+    return btn;
+}
+
+geode::Button* RandomLayer::createDifficultyButton(ZStringView texture, Difficulty difficulty) {
+    auto difficultySprite = CCSprite::createWithSpriteFrameName(texture.c_str());
+    difficultySprite->setScale(0.8f);
+
+    auto btn = geode::Button::createWithNode(difficultySprite, [this, difficulty] (auto sender) {
+        auto& filter = RandomHandler::get()->getFilteredDifficulties();
+
+        if (filter.contains(difficulty)) {
+            filter.erase(difficulty);
+        }
+        else {
+            filter.insert(difficulty);
+        }
+        validate();
+    });
+
+    btn->setTag(static_cast<int>(difficulty));
+
+    m_difficultyButtons.push_back(btn);
+
+    return btn;
+}
+
+void RandomLayer::goToRandomLevel(float dt) {
+    auto handler = RandomHandler::get();
+
+    m_singleLevelSearch.end();
+
+    if (!m_waitAlert) {
+        m_waitAlert = geode::createQuickPopup("Finding Level", "Please wait...", "Cancel", nullptr, [this] (FLAlertLayer*, bool confirm) {
+            m_singleLevelSearch.end();
+            m_waitAlert = nullptr;
+        });
+    }
+
+    SearchType type = SearchType::Type19;
+    int idCount = 100;
+
+    if (handler->getFilteredVersions().contains(Version::Random) && handler->isRatedOnly()) {
+        idCount = 1000;
+        type = SearchType::MapPackOnClick;
+    }
+    else if (handler->isRatedOnly()) {
+        idCount = 11;
+    }
+
+    auto ids = RandomHandler::get()->getRandomIDsList(idCount);
+
+    m_singleLevelSearch = random_tab::utils::searchFor(ids, type, this, [this] (geode::Result<CCArray*> levelsRes) {
+        if (!levelsRes) {
+            if (m_waitAlert) {
+                m_waitAlert->removeFromParent();
+            }
+            m_waitAlert = nullptr;
+
+            geode::createQuickPopup("Oops", "An <cr>Error</c> occurred searching for a level.", "OK", nullptr, nullptr);
+            return;
+        }
+
+        auto levels = levelsRes.unwrap();
+        if (levels->count() == 0) {
+            scheduleOnce(schedule_selector(RandomLayer::goToRandomLevel), 1);
+            return;
+        }
+
+        auto level = levels->asExt<GJGameLevel*>()[0];
+        if (m_waitAlert) {
+            m_waitAlert->removeFromParent();
+        }
+        m_waitAlert = nullptr;
+
+        auto infoLayer = LevelInfoLayer::create(level, false);
+        if (infoLayer->m_level->m_levelString.empty()) {
+            infoLayer->downloadLevel();
+        }
+        
+        auto scene = CCScene::create();
+        scene->addChild(infoLayer);
+
+        auto transitionFade = CCTransitionFade::create(0.5, scene);
+        CCDirector::get()->pushScene(transitionFade);
+    });
+}
+
+void RandomLayer::validate() {
+    auto handler = RandomHandler::get();
+
+    for (const auto& btn : m_versionButtons) {
+        bool selected = handler->getFilteredVersions().contains(static_cast<Version>(btn->getTag()));
+        btn->setColor(selected ? ccColor3B{255, 255, 255} : ccColor3B{125, 125, 125});
+        btn->setOpacity(selected ? 255 : 180);
+    }
+
+    for (const auto& btn : m_difficultyButtons) {
+        bool selected = handler->getFilteredDifficulties().contains(static_cast<Difficulty>(btn->getTag()));
+
+        auto selectedColor = selected ? ccColor3B{255, 255, 255} : ccColor3B{125, 125, 125};
+        if (!handler->isRatedOnly()) {
+            selectedColor = selected ? ccColor3B{180, 180, 180} : ccColor3B{90, 90, 90};
+        }
+
+        btn->setColor(selectedColor);
+        btn->setOpacity(handler->isRatedOnly() ? 255 : 125);
+        btn->setEnabled(handler->isRatedOnly());
+    }
+
+    m_ratedToggle->setColor(handler->isRatedOnly() ? ccColor3B{255, 255, 255} : ccColor3B{125, 125, 125});
+    m_ratedToggle->setOpacity(handler->isRatedOnly() ? 255 : 125);
+
+    RandomHandler::get()->saveFilters();
+}
+
 }

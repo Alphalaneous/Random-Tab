@@ -1,9 +1,7 @@
 # Random Tab
 
-Adds a random tab in search!
+Adds the **<cy>Random Tab</c>**
 
-From there you can choose to filter how you wish to randomize your levels.
-
-If you wish to filter by rated only, you can choose the difficulties, do note that difficulty choosing is not supported for the 2.2 version. 2.2 filter and rated only is not supported for the list of levels gotten by the "Randomize Them!" button. 
+Find random levels with ease! Challenge yourself to beat as many as you can! Find hidden <cl>gems</c>! Just go to the **<cy>Random Tab</c>** on the search page!
 
 **<cr>I am not responsible for any Rate Limits this mod may cause if you choose to spam the "I'm Feeling Lucky" button.</c>**
