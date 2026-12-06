@@ -88,7 +88,7 @@ bool RandomLayer::init() {
     logo->setScale(0.9f);
     logo->setPosition({m_mainLayer->getContentWidth() / 2.f, m_mainLayer->getContentHeight() - 30.f});
 
-    auto searchContainer = geode::NineSlice::create("GJ_square06-uhd.png");
+    auto searchContainer = geode::NineSlice::create("GJ_square06.png");
     searchContainer->setContentSize({365.f, 45.f});
     searchContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, m_mainLayer->getContentHeight() / 2.f + 60.f});
     searchContainer->setColor({45, 35, 55});
@@ -154,7 +154,7 @@ bool RandomLayer::init() {
     clearBtn->setPosition({filtersLabel->boundingBox().getMaxX() + clearBtn->getScaledContentWidth() / 2.f + 10.f, filtersLabel->boundingBox().getMidY()});
 
 
-    m_difficultiesContainer = geode::NineSlice::create("GJ_square06-uhd.png");
+    m_difficultiesContainer = geode::NineSlice::create("GJ_square06.png");
     m_difficultiesContainer->setContentSize({365.f, 50.f});
     m_difficultiesContainer->setAnchorPoint({0.5f, 1.f});
     m_difficultiesContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, filtersLabel->boundingBox().getMinY() - 8.f});
@@ -204,7 +204,7 @@ bool RandomLayer::init() {
     
     m_difficultiesContainer->updateLayout();
 
-    auto versionsContainer = geode::NineSlice::create("GJ_square06-uhd.png");
+    auto versionsContainer = geode::NineSlice::create("GJ_square06.png");
     versionsContainer->setContentSize({365.f, 50.f});
     versionsContainer->setAnchorPoint({0.5f, 1.f});
     versionsContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, m_difficultiesContainer->boundingBox().getMinY() - 6.f});
