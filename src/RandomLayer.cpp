@@ -30,6 +30,7 @@ bool RandomLayer::init() {
     if (!geode::Popup::init({420.f, 280.f}, "GJ_square05.png")) return false;
 
     m_bgSprite->setColor({60, 50, 80});
+    setID("random-layer"_spr);
 
     m_backgroundGradient = CCLayerGradient::create({20, 0, 30, 0}, {0, 0, 0, 0}, {0, 1});
     m_backgroundGradient->setZOrder(-2);
@@ -37,6 +38,7 @@ bool RandomLayer::init() {
     m_backgroundGradient->setAnchorPoint({0.5f, 0.5f});
     m_backgroundGradient->ignoreAnchorPointForPosition(false);
     m_backgroundGradient->setPosition(getContentSize() / 2.f);
+    m_backgroundGradient->setID("background-gradient"_spr);
 
     addChild(m_backgroundGradient);
 
@@ -70,6 +72,7 @@ bool RandomLayer::init() {
 
     m_particles->setPosition({getContentWidth() / 2.f, 0.f});
     m_particles->setZOrder(-1);
+    m_particles->setID("question-mark-particles"_spr);
 
     addChild(m_particles);
 
@@ -79,14 +82,10 @@ bool RandomLayer::init() {
     m_closeBtn->setScale(1.f);
     m_closeBtn->setPosition(m_closeBtn->getPosition() + CCPoint{6.f, -6.f});
 
-    auto backBtn = geode::Button::createWithSpriteFrameName("GJ_arrow_03_001.png", [this] (auto sender) {
-        CCDirector::get()->popSceneWithTransition(0.5f, PopTransition::kPopTransitionFade);
-    });
-    backBtn->setPosition({8.f + backBtn->getScaledContentWidth() / 2.f, m_mainLayer->getContentHeight() - backBtn->getScaledContentHeight() / 2.f - 3.f});
-
     auto logo = CCSprite::create("random-tab-logo.png"_spr);
     logo->setScale(0.9f);
     logo->setPosition({m_mainLayer->getContentWidth() / 2.f, m_mainLayer->getContentHeight() - 30.f});
+    logo->setID("random-tab-logo"_spr);
 
     auto searchContainer = geode::NineSlice::create("GJ_square06.png");
     searchContainer->setContentSize({365.f, 45.f});
@@ -97,6 +96,7 @@ bool RandomLayer::init() {
         ->setGap(10.f)
         ->setPadding({5.f, 5.f, 5.f, 5.f})
     );
+    searchContainer->setID("search-container"_spr);
 
     auto listButtonSpr = CCSpriteWithHue::createWithSpriteFrameName("GJ_longBtn03_001.png");
     listButtonSpr->setHueDegrees(170.f);
@@ -105,7 +105,7 @@ bool RandomLayer::init() {
     listButtonLabel->setScale(0.5f);
     listButtonSpr->addChild(listButtonLabel);
 
-    m_listButton = geode::Button::createWithNode(listButtonSpr, [this] (auto sender) {
+    auto listButton = geode::Button::createWithNode(listButtonSpr, [this] (auto sender) {
         auto browserLayer = random_tab::RandomBrowserLayer::create(RandomHandler::get()->getRandomIDsList(100));
 
         auto scene = CCScene::create();
@@ -114,6 +114,7 @@ bool RandomLayer::init() {
         auto transitionFade = CCTransitionFade::create(0.5, scene);
         CCDirector::get()->pushScene(transitionFade);
     });
+    listButton->setID("list-button"_spr);
 
     listButtonSpr->setCascadeColorEnabled(true);
     listButtonSpr->setCascadeOpacityEnabled(true);
@@ -128,10 +129,12 @@ bool RandomLayer::init() {
     auto randomLevelButton = geode::Button::createWithNode(randomLevelSpr, [this] (auto sender) {
         goToRandomLevel(0);
     });
+    randomLevelButton->setID("random-level-button"_spr);
+
     randomLevelSpr->setCascadeColorEnabled(true);
     randomLevelSpr->setCascadeOpacityEnabled(true);
 
-    searchContainer->addChild(m_listButton);
+    searchContainer->addChild(listButton);
     searchContainer->addChild(randomLevelButton);
 
     searchContainer->updateLayout();
@@ -140,6 +143,7 @@ bool RandomLayer::init() {
     filtersLabel->setAnchorPoint({0.5f, 1.f});
     filtersLabel->setPosition({m_mainLayer->getContentWidth() / 2.f - 15.f, searchContainer->boundingBox().getMinY() - 15.f});
     filtersLabel->setScale(0.4f);
+    filtersLabel->setID("filters-label"_spr);
     filtersLabel->validate();
 
     auto clearBtn = geode::Button::createWithSpriteFrameName("GJ_resetBtn_001.png", [this] (auto sender) {
@@ -152,15 +156,16 @@ bool RandomLayer::init() {
     });
     clearBtn->setScale(0.8f);
     clearBtn->setPosition({filtersLabel->boundingBox().getMaxX() + clearBtn->getScaledContentWidth() / 2.f + 10.f, filtersLabel->boundingBox().getMidY()});
+    clearBtn->setID("clear-button"_spr);
 
-
-    m_difficultiesContainer = geode::NineSlice::create("GJ_square06.png");
-    m_difficultiesContainer->setContentSize({365.f, 50.f});
-    m_difficultiesContainer->setAnchorPoint({0.5f, 1.f});
-    m_difficultiesContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, filtersLabel->boundingBox().getMinY() - 8.f});
-    m_difficultiesContainer->setColor({45, 35, 55});
-    m_difficultiesContainer->setOpacity(128);
-    m_difficultiesContainer->setLayout(SimpleRowLayout::create()
+    auto difficultiesContainer = geode::NineSlice::create("GJ_square06.png");
+    difficultiesContainer->setContentSize({365.f, 50.f});
+    difficultiesContainer->setAnchorPoint({0.5f, 1.f});
+    difficultiesContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, filtersLabel->boundingBox().getMinY() - 8.f});
+    difficultiesContainer->setColor({45, 35, 55});
+    difficultiesContainer->setOpacity(128);
+    difficultiesContainer->setID("difficulties-container"_spr);
+    difficultiesContainer->setLayout(SimpleRowLayout::create()
         ->setGap(15.f)
         ->setMainAxisScaling(AxisScaling::ScaleDown)
         ->setCrossAxisScaling(AxisScaling::ScaleDown)
@@ -191,25 +196,27 @@ bool RandomLayer::init() {
     });
 
     m_ratedToggle->setScale(0.7f);
+    m_ratedToggle->setID("rated-toggle"_spr);
 
-    m_difficultiesContainer->addChild(m_ratedToggle);
+    difficultiesContainer->addChild(m_ratedToggle);
 
-    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_01_btn_001.png", Difficulty::Easy));
-    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_02_btn_001.png", Difficulty::Normal));
-    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_03_btn_001.png", Difficulty::Hard));
-    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_04_btn_001.png", Difficulty::Harder));
-    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_05_btn_001.png", Difficulty::Insane));
-    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_06_btn_001.png", Difficulty::Demon));
-    m_difficultiesContainer->addChild(createDifficultyButton("difficulty_auto_btn_001.png", Difficulty::Auto));
+    difficultiesContainer->addChild(createDifficultyButton("difficulty_01_btn_001.png", Difficulty::Easy, "easy-toggle"_spr));
+    difficultiesContainer->addChild(createDifficultyButton("difficulty_02_btn_001.png", Difficulty::Normal, "normal-toggle"_spr));
+    difficultiesContainer->addChild(createDifficultyButton("difficulty_03_btn_001.png", Difficulty::Hard, "hard-toggle"_spr));
+    difficultiesContainer->addChild(createDifficultyButton("difficulty_04_btn_001.png", Difficulty::Harder, "harder-toggle"_spr));
+    difficultiesContainer->addChild(createDifficultyButton("difficulty_05_btn_001.png", Difficulty::Insane, "insane-toggle"_spr));
+    difficultiesContainer->addChild(createDifficultyButton("difficulty_06_btn_001.png", Difficulty::Demon, "demon-toggle"_spr));
+    difficultiesContainer->addChild(createDifficultyButton("difficulty_auto_btn_001.png", Difficulty::Auto, "auto-toggle"_spr));
     
-    m_difficultiesContainer->updateLayout();
+    difficultiesContainer->updateLayout();
 
     auto versionsContainer = geode::NineSlice::create("GJ_square06.png");
     versionsContainer->setContentSize({365.f, 50.f});
     versionsContainer->setAnchorPoint({0.5f, 1.f});
-    versionsContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, m_difficultiesContainer->boundingBox().getMinY() - 6.f});
+    versionsContainer->setPosition({m_mainLayer->getContentWidth() / 2.f, difficultiesContainer->boundingBox().getMinY() - 6.f});
     versionsContainer->setColor({45, 35, 55});
     versionsContainer->setOpacity(128);
+    versionsContainer->setID("versions-container"_spr);
     versionsContainer->setLayout(RowLayout::create()
         ->setGap(5.f)
         ->setGrowCrossAxis(true)
@@ -217,23 +224,23 @@ bool RandomLayer::init() {
         ->setPadding({5.f, 10.f, 5.f, 10.f})
     );
 
-    versionsContainer->addChild(createVersionButton(" 1.0 ", Version::v1p0));
-    versionsContainer->addChild(createVersionButton(" 1.1 ", Version::v1p1));
-    versionsContainer->addChild(createVersionButton(" 1.2 ", Version::v1p2));
-    versionsContainer->addChild(createVersionButton(" 1.3 ", Version::v1p3));
-    versionsContainer->addChild(createVersionButton(" 1.4 ", Version::v1p4));
-    versionsContainer->addChild(createVersionButton(" 1.5 ", Version::v1p5));
-    versionsContainer->addChild(createVersionButton(" 1.6 ", Version::v1p6));
-    versionsContainer->addChild(createVersionButton(" 1.7 ", Version::v1p7));
-    versionsContainer->addChild(createVersionButton(" 1.8 ", Version::v1p8));
-    versionsContainer->addChild(createVersionButton(" 1.9 ", Version::v1p9));
-    versionsContainer->addChild(createVersionButton(" 2.0 ", Version::v2p0));
-    versionsContainer->addChild(createVersionButton(" 2.1 ", Version::v2p1));
+    versionsContainer->addChild(createVersionButton(" 1.0 ", Version::v1p0, "v1p0-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.1 ", Version::v1p1, "v1p1-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.2 ", Version::v1p2, "v1p2-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.3 ", Version::v1p3, "v1p3-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.4 ", Version::v1p4, "v1p4-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.5 ", Version::v1p5, "v1p5-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.6 ", Version::v1p6, "v1p6-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.7 ", Version::v1p7, "v1p7-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.8 ", Version::v1p8, "v1p8-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 1.9 ", Version::v1p9, "v1p9-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 2.0 ", Version::v2p0, "v2p0-toggle"_spr));
+    versionsContainer->addChild(createVersionButton(" 2.1 ", Version::v2p1, "v2p1-toggle"_spr));
 
-    m_twoPointTwoButton = createVersionButton(" 2.2 ", Version::v2p2);
+    m_twoPointTwoButton = createVersionButton(" 2.2 ", Version::v2p2, "v2p2-toggle"_spr);
     versionsContainer->addChild(m_twoPointTwoButton);
 
-    m_randomButton = createVersionButton(" Random ", Version::Random);
+    m_randomButton = createVersionButton(" Random ", Version::Random, "random-toggle"_spr);
     versionsContainer->addChild(m_randomButton);
 
     versionsContainer->updateLayout();
@@ -243,7 +250,7 @@ bool RandomLayer::init() {
     m_mainLayer->addChild(logo);
     m_mainLayer->addChild(filtersLabel);
 
-    m_mainLayer->addChild(m_difficultiesContainer);
+    m_mainLayer->addChild(difficultiesContainer);
     m_mainLayer->addChild(versionsContainer);
     m_mainLayer->addChild(searchContainer);
 
@@ -331,7 +338,7 @@ void RandomLayer::show() {
     setVisible(true);
 }
 
-geode::Button* RandomLayer::createVersionButton(ZStringView label, Version version) {
+geode::Button* RandomLayer::createVersionButton(ZStringView label, Version version, std::string id) {
     auto versionLabel = geode::Label::create(label.c_str(), "bigFont.fnt");
     versionLabel->setScale(0.5f);
     
@@ -355,13 +362,14 @@ geode::Button* RandomLayer::createVersionButton(ZStringView label, Version versi
     });
 
     btn->setTag(static_cast<int>(version));
+    btn->setID(std::move(id));
 
     m_versionButtons.push_back(btn);
 
     return btn;
 }
 
-geode::Button* RandomLayer::createDifficultyButton(ZStringView texture, Difficulty difficulty) {
+geode::Button* RandomLayer::createDifficultyButton(ZStringView texture, Difficulty difficulty, std::string id) {
     auto difficultySprite = CCSprite::createWithSpriteFrameName(texture.c_str());
     difficultySprite->setScale(0.8f);
 
@@ -378,6 +386,7 @@ geode::Button* RandomLayer::createDifficultyButton(ZStringView texture, Difficul
     });
 
     btn->setTag(static_cast<int>(difficulty));
+    btn->setID(std::move(id));
 
     m_difficultyButtons.push_back(btn);
 

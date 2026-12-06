@@ -15,13 +15,16 @@ RandomHandler* RandomHandler::get() {
 }
 
 void RandomHandler::parseRatedLevels() {
-    auto strRes = geode::utils::file::readString(dirs::getResourcesDir() / "LevelStats.dat");
-    if (!strRes) return;
+    unsigned long fileSize = 0;
+    unsigned char* buffer = CCFileUtils::get()->getFileData("LevelStats.dat", "rb", &fileSize);    
+
+    if (!buffer || fileSize == 0) return;
+    auto data = std::string(reinterpret_cast<char*>(buffer), fileSize);
 
     bool isID = true;
     int id = 0;
 
-    for (auto s : asp::iter::split(strRes.unwrap(), ",")) {
+    for (auto s : asp::iter::split(data, ",")) {
         if (isID) {
             auto trimmed = geode::utils::string::trim(std::string(s), " \n\t");
             id = geode::utils::numFromString<int>(trimmed).unwrapOr(0);

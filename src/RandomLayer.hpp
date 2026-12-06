@@ -18,8 +18,8 @@ public:
     bool init();
     void show();
 
-    geode::Button* createVersionButton(ZStringView label, Version version);
-    geode::Button* createDifficultyButton(ZStringView texture, Difficulty difficulty);
+    geode::Button* createVersionButton(ZStringView label, Version version, std::string id);
+    geode::Button* createDifficultyButton(ZStringView texture, Difficulty difficulty, std::string id);
 
     void goToRandomLevel(float dt);
 
@@ -31,9 +31,7 @@ protected:
 
     geode::Button* m_twoPointTwoButton;
     geode::Button* m_randomButton;
-    geode::Button* m_listButton;
     geode::Button* m_ratedToggle;
-    geode::NineSlice* m_difficultiesContainer;
     Ref<FLAlertLayer> m_waitAlert;
 
     CCLayerGradient* m_backgroundGradient;

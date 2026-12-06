@@ -25,10 +25,8 @@ bool RandomTabLevelSearchLayer::init(int type) {
     auto randomTabButton = geode::Button::createWithNode(randomButtonSprite, [this] (auto sender) {
         m_searchInput->onClickTrackNode(false);
         random_tab::RandomLayer::create()->show();
-
-        //auto transitionFade = CCTransitionFade::create(0.5f, random_tab::RandomLayer::scene());
-        //CCDirector::get()->pushScene(transitionFade);
     });
+    randomTabButton->setID("random-tab-button"_spr);
 
     quickSearchMenu->addChild(randomTabButton);
 

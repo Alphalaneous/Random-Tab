@@ -1,3 +1,9 @@
+# 2.2.2
+- Fix missing textures
+- Fix rated level filter not working on mobile
+- Fix RandomBrowserLayer getting refreshed every time you exit a level
+- Add node IDs to everything
+
 # 2.2.1
 - iOS and Mac support
 

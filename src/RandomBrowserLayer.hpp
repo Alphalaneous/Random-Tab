@@ -23,6 +23,8 @@ protected:
     std::vector<int> m_ids;
     Ref<CCArray> m_levelsRef;
 
+    bool m_loaded = false;
+
     CCMenuItemSpriteExtra* m_shuffleButton;
 };
 

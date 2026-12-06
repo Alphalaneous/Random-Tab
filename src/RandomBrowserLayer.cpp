@@ -18,10 +18,18 @@ bool RandomBrowserLayer::init(std::vector<int> ids) {
     m_ids = std::move(ids);
     if (!LevelBrowserLayer::init(GJSearchObject::create(SearchType::Type19))) return false;
 
+    setID("random-browser-layer"_spr);
+
     auto winSize = CCDirector::get()->getWinSize();
 
     setupLevelBrowser(nullptr);
     cleanUI();
+
+    m_refreshBtn->m_pfnSelector = nullptr;
+    m_refreshBtn->addActivateCallback([this] (auto sender) {
+        m_loaded = false;
+        onRefresh(sender);
+    });
 
     auto refreshMenu = m_refreshBtn->getParent();
     if (refreshMenu) {
@@ -36,6 +44,7 @@ bool RandomBrowserLayer::init(std::vector<int> ids) {
 
         auto shuffleSpr = CircleButtonSprite::createWithSprite("random.png"_spr);
         m_shuffleButton = CCMenuItemExt::createSpriteExtra(shuffleSpr, [this, refreshMenu] (auto sender) {
+            m_loaded = false;
             m_ids = RandomHandler::get()->getRandomIDsList(100);
             m_refreshBtn->setVisible(false);
             m_shuffleButton->setVisible(false);
@@ -44,6 +53,7 @@ bool RandomBrowserLayer::init(std::vector<int> ids) {
             loadPage_();
         });
         m_shuffleButton->setZOrder(1);
+        m_shuffleButton->setID("shufffle-button"_spr);
 
         refreshMenu->addChild(m_shuffleButton);
         refreshMenu->updateLayout();
@@ -71,6 +81,8 @@ void RandomBrowserLayer::cleanUI() {
 }
 
 void RandomBrowserLayer::loadPage_() {
+    if (m_loaded) return;
+
     m_circle->setVisible(true);
     m_refreshBtn->setVisible(false);
     if (m_shuffleButton) {
@@ -103,6 +115,8 @@ void RandomBrowserLayer::loadLevelsFinished(cocos2d::CCArray* levels, char const
     m_refreshBtn->getParent()->updateLayout();
 
     cleanUI();
+
+    m_loaded = true;
 }
 
 void RandomBrowserLayer::loadLevelsFailed(char const* key, int type) {
@@ -114,6 +128,8 @@ void RandomBrowserLayer::loadLevelsFailed(char const* key, int type) {
     m_refreshBtn->getParent()->updateLayout();
 
     cleanUI();
+
+    m_loaded = false;
 }
 
 void RandomBrowserLayer::setupPageInfo(std::string info, char const* key) {
